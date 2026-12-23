@@ -4,7 +4,7 @@ author: "SimpleMating"
 date: "`r Sys.Date()`"
 output: rmarkdown::html_vignette
 vignette: >
-%\VignetteIndexEntry{Usefulness of crosses in polyploids (6x example)}
+  %\VignetteIndexEntry{Usefulness of crosses in polyploids (6x example)}
   %\VignetteEngine{knitr::rmarkdown}
   %\VignetteEncoding{UTF-8}
 ---
@@ -162,7 +162,7 @@ lc <- getLocusCor(Parent1 = best$Parent1,
                   plot = TRUE)
 ```
 
-Both panels show the same loci in `add` and `dom`. In the bottom panel, a blank `dom` row is a locus whose dominance deviation does not segregate in this family (listed in `lc$keep` are the ones that do). This happens, for example, afor simplex x nulliplex loci: the progeny has only dosages 0 and 1, so $w = x(6 - x)$ is a linear function of $x$ and the dominance effect of the locus goes entirely into `Var_A`.
+Both panels show the same loci in `add` and `dom`. In the bottom panel, a blank `dom` row is a locus whose dominance deviation does not segregate in this family (listed in `lc$keep` are the ones that do). This happens, for example, for simplex x nulliplex loci: the progeny has only dosages 0 and 1, so $w = x(6 - x)$ is a linear function of $x$ and the dominance effect of the locus goes entirely into `Var_A`.
 
 The matrices are also returned (`lc$joint`, `lc$orth`, ...); use
 `Output = "cov"` for covariances.
