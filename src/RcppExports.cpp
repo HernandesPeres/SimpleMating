@@ -196,6 +196,57 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// crossMeanPolyCpp
+NumericMatrix crossMeanPolyCpp(NumericMatrix Dos, NumericMatrix EffA, NumericMatrix EffD, IntegerVector P1, IntegerVector P2, int ploidy);
+RcppExport SEXP _SimpleMating_crossMeanPolyCpp(SEXP DosSEXP, SEXP EffASEXP, SEXP EffDSEXP, SEXP P1SEXP, SEXP P2SEXP, SEXP ploidySEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< NumericMatrix >::type Dos(DosSEXP);
+    Rcpp::traits::input_parameter< NumericMatrix >::type EffA(EffASEXP);
+    Rcpp::traits::input_parameter< NumericMatrix >::type EffD(EffDSEXP);
+    Rcpp::traits::input_parameter< IntegerVector >::type P1(P1SEXP);
+    Rcpp::traits::input_parameter< IntegerVector >::type P2(P2SEXP);
+    Rcpp::traits::input_parameter< int >::type ploidy(ploidySEXP);
+    rcpp_result_gen = Rcpp::wrap(crossMeanPolyCpp(Dos, EffA, EffD, P1, P2, ploidy));
+    return rcpp_result_gen;
+END_RCPP
+}
+// crossVarPolyCpp
+List crossVarPolyCpp(NumericMatrix Geno, int ploidy, bool phased, IntegerVector P1, IntegerVector P2, IntegerVector chrStart, IntegerVector chrEnd, NumericVector pos, NumericVector a, NumericVector d, List rDense, int n_threads);
+RcppExport SEXP _SimpleMating_crossVarPolyCpp(SEXP GenoSEXP, SEXP ploidySEXP, SEXP phasedSEXP, SEXP P1SEXP, SEXP P2SEXP, SEXP chrStartSEXP, SEXP chrEndSEXP, SEXP posSEXP, SEXP aSEXP, SEXP dSEXP, SEXP rDenseSEXP, SEXP n_threadsSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< NumericMatrix >::type Geno(GenoSEXP);
+    Rcpp::traits::input_parameter< int >::type ploidy(ploidySEXP);
+    Rcpp::traits::input_parameter< bool >::type phased(phasedSEXP);
+    Rcpp::traits::input_parameter< IntegerVector >::type P1(P1SEXP);
+    Rcpp::traits::input_parameter< IntegerVector >::type P2(P2SEXP);
+    Rcpp::traits::input_parameter< IntegerVector >::type chrStart(chrStartSEXP);
+    Rcpp::traits::input_parameter< IntegerVector >::type chrEnd(chrEndSEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type pos(posSEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type a(aSEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type d(dSEXP);
+    Rcpp::traits::input_parameter< List >::type rDense(rDenseSEXP);
+    Rcpp::traits::input_parameter< int >::type n_threads(n_threadsSEXP);
+    rcpp_result_gen = Rcpp::wrap(crossVarPolyCpp(Geno, ploidy, phased, P1, P2, chrStart, chrEnd, pos, a, d, rDense, n_threads));
+    return rcpp_result_gen;
+END_RCPP
+}
+// crossMomentsCpp
+List crossMomentsCpp(NumericMatrix H1, NumericMatrix H2, NumericMatrix r);
+RcppExport SEXP _SimpleMating_crossMomentsCpp(SEXP H1SEXP, SEXP H2SEXP, SEXP rSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< NumericMatrix >::type H1(H1SEXP);
+    Rcpp::traits::input_parameter< NumericMatrix >::type H2(H2SEXP);
+    Rcpp::traits::input_parameter< NumericMatrix >::type r(rSEXP);
+    rcpp_result_gen = Rcpp::wrap(crossMomentsCpp(H1, H2, r));
+    return rcpp_result_gen;
+END_RCPP
+}
 // meltK_cpp
 DataFrame meltK_cpp(NumericMatrix X, CharacterVector namesK);
 RcppExport SEXP _SimpleMating_meltK_cpp(SEXP XSEXP, SEXP namesKSEXP) {
@@ -259,6 +310,9 @@ static const R_CallMethodDef CallEntries[] = {
     {"_SimpleMating_crossMtAcpp", (DL_FUNC) &_SimpleMating_crossMtAcpp, 10},
     {"_SimpleMating_crossMtADcpp", (DL_FUNC) &_SimpleMating_crossMtADcpp, 11},
     {"_SimpleMating_crossMtADNPcpp", (DL_FUNC) &_SimpleMating_crossMtADNPcpp, 13},
+    {"_SimpleMating_crossMeanPolyCpp", (DL_FUNC) &_SimpleMating_crossMeanPolyCpp, 6},
+    {"_SimpleMating_crossVarPolyCpp", (DL_FUNC) &_SimpleMating_crossVarPolyCpp, 12},
+    {"_SimpleMating_crossMomentsCpp", (DL_FUNC) &_SimpleMating_crossMomentsCpp, 3},
     {"_SimpleMating_meltK_cpp", (DL_FUNC) &_SimpleMating_meltK_cpp, 2},
     {"_SimpleMating_imputeMarkersCpp", (DL_FUNC) &_SimpleMating_imputeMarkersCpp, 1},
     {"_SimpleMating_thetaEigen", (DL_FUNC) &_SimpleMating_thetaEigen, 1},

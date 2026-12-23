@@ -18,13 +18,14 @@ getUsefAD_mt(
   Method = "Phased",
   ploidy = 2,
   n_threads = 1,
-  display_progress = TRUE
+  display_progress = TRUE,
+  ldMat = NULL
 )
 }
 \arguments{
 \item{MatePlan}{data frame with the two columns indicating the crosses.}
 
-\item{Markers}{matrix with markers information for all candidate parents, coded as 0,1,2. If Method is equal 'Phased', phased haplotypes should be given and the markers is coded as 0 and 1. Missing values should be coded as NA.}
+\item{Markers}{matrix with markers information for all candidate parents. If \code{Method = "NonPhased"}, dosages coded from 0 to \code{ploidy} (0,1,2 for diploids), one row per individual. If \code{Method = "Phased"}, phased haplotypes coded as 0 and 1, with \code{ploidy} rows per individual named \code{<ID>_<homolog>} (e.g. \code{ID1_1}, \code{ID1_2}, ...). Missing values should be coded as NA (imputed by the marker mean).}
 
 \item{addEff}{matrix with additive marker effects for each trait (mxn, where 'm' is the number of individuals and 'n' represents the number of traits).}
 
@@ -34,7 +35,7 @@ getUsefAD_mt(
 
 \item{Map.In}{data frame with the mapping information, i.e., Chromosome containing the locus, genetic map position, and unique identifier for locus.}
 
-\item{linkDes}{Linkage disequilibrium matrix with the size of the total number of SNPs. This is optional, and it should be used only if the information on the genetic map is not available.}
+\item{linkDes}{matrix with the recombination frequencies between SNPs (size equal to the total number of SNPs), used as \eqn{r = 1 - 2\,linkDes}. This is optional, and it should be used only if the information on the genetic map is not available. In this case \code{Map.In} gives the chromosome and the SNP id.}
 
 \item{propSel}{Value representing the proportion of the selected individuals.}
 
@@ -44,21 +45,38 @@ getUsefAD_mt(
 
 \item{Method}{Which method should be used to calculates the progeny variances. The implemented methods are Phased and NonPhased.}
 
-\item{ploidy}{Data ploidy (generally an even number). Default=2.}
+\item{ploidy}{Data ploidy, an even number (2, 4, 6, ...). Default=2.}
 
 \item{n_threads}{Indicates the number of threads internally used in rcpp. Default=1.}
 
-\item{display_progress}{Display the progress bar. Default is TRUE.}
+\item{display_progress}{Display the progress bar (only for large mating plans). Default is TRUE.}
+
+\item{ldMat}{Only for \code{Method = "NonPhased"}: linkage disequilibrium used to approximate the covariance between loci of unphased parents. \code{NULL} (default): correlation between the dosages of the individuals in \code{Markers}, within chromosome. A matrix of dosages (individuals in rows, the same markers and order as the columns of \code{Markers}) of a reference population: the correlation is computed from it, within chromosome (recommended; only the blocks of each chromosome are computed). A \code{p x p} correlation matrix between markers. \code{0}: no covariance between loci.}
 }
 \value{
-A data frame with means, variances, and usefulness for each pair of
-crosses presented in the MatePlan.
+A list. The first element is a data frame with the index mean
+(\code{Total.gv}), additive and dominance (orthogonal) variances of the index,
+standard deviations, and usefulness for each cross presented in the
+MatePlan. The second element is a data frame (Parent1, Parent2, Y =
+usefulness, K) to be used in the optimization.
 }
 \description{
-Predicts usefulness component for a set of crosses. It accounts for only one
-trait controlled by additive effects. The variances were implemented according to Lehermeier et al. (2017), Bonk et al. (2016), Wolfe et al. (2021), and Peixoto et al. (2024). The genetic map is used to
-built a recombination map for the population (we implemented the Haldane map function). Two methods are implemented, one that uses phased haplotypes and another that uses non phased diplotypes.
+Predicts usefulness component for a set of crosses for a selection index of
+several traits controlled by additive and dominance effects, for diploids
+and autopolyploids of any even ploidy. The cross mean is exact for any
+ploidy and the progeny variance of the index follows Bonk et al. (2016),
+generalised to any even ploidy, split in two orthogonal parts within the
+family (see \code{\link{getUsefAD}} for details). The genetic map is used to
+built a recombination map for the population (Haldane map function). Two methods are implemented, one that uses phased haplotypes and another that uses non phased genotypes (dosages).
 Weights should be given.
+}
+\details{
+The index effects are \eqn{a_I = A w} and \eqn{d_I = D w}, with \eqn{A} and
+\eqn{D} the matrices of marker effects and \eqn{w} the weights. When
+\code{Scale = TRUE}, the mean of each trait is standardized across the crosses
+(as in \code{scale()}) and the weights are divided by the standard deviation
+of the cross means of each trait, so that the mean (\code{Total.gv}) and the
+variances of the index are in the same units.
 }
 \examples{
 \dontrun{

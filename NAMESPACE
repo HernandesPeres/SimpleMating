@@ -3,6 +3,7 @@
 export(GOCS)
 export(contrib2Cross)
 export(getIndex)
+export(getLocusCor)
 export(getMPV)
 export(getTGV)
 export(getUsefA)

@@ -61,6 +61,18 @@ crossMtADNPcpp <- function(markers, parent1_rows_list, parent2_rows_list, mcov_c
     .Call(`_SimpleMating_crossMtADNPcpp`, markers, parent1_rows_list, parent2_rows_list, mcov_chr_list, mcovD_chr_list, pos_seg_list, posD_seg_list, effA_chr_list, effD_chr_list, weights, parent1_names, parent2_names, n_threads)
 }
 
+crossMeanPolyCpp <- function(Dos, EffA, EffD, P1, P2, ploidy) {
+    .Call(`_SimpleMating_crossMeanPolyCpp`, Dos, EffA, EffD, P1, P2, ploidy)
+}
+
+crossVarPolyCpp <- function(Geno, ploidy, phased, P1, P2, chrStart, chrEnd, pos, a, d, rDense, n_threads = 1L) {
+    .Call(`_SimpleMating_crossVarPolyCpp`, Geno, ploidy, phased, P1, P2, chrStart, chrEnd, pos, a, d, rDense, n_threads)
+}
+
+crossMomentsCpp <- function(H1, H2, r) {
+    .Call(`_SimpleMating_crossMomentsCpp`, H1, H2, r)
+}
+
 meltK_cpp <- function(X, namesK) {
     .Call(`_SimpleMating_meltK_cpp`, X, namesK)
 }

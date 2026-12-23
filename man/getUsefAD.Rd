@@ -16,13 +16,14 @@ getUsefAD(
   Method = "Phased",
   ploidy = 2,
   n_threads = 1,
-  display_progress = TRUE
+  display_progress = TRUE,
+  ldMat = NULL
 )
 }
 \arguments{
 \item{MatePlan}{data frame with the two columns indicating the crosses.}
 
-\item{Markers}{matrix with markers information for all candidate parents, coded as 0,1,2. If Method is equal 'Phased', phased haplotypes should be given and the markers is coded as 0 and 1. Missing values should be coded as NA.}
+\item{Markers}{matrix with markers information for all candidate parents. If \code{Method = "NonPhased"}, dosages coded from 0 to \code{ploidy} (0,1,2 for diploids), one row per individual. If \code{Method = "Phased"}, phased haplotypes coded as 0 and 1, with \code{ploidy} rows per individual named \code{<ID>_<homolog>} (e.g. \code{ID1_1}, \code{ID1_2}, ...). Missing values should be coded as NA (imputed by the marker mean).}
 
 \item{addEff}{column vector with additive marker effects for the trait.}
 
@@ -30,28 +31,65 @@ getUsefAD(
 
 \item{K}{relationship matrix.}
 
-\item{Map.In}{data frame with the mapping information, i.e., Chromosome containing the locus, genetic map position, and unique identifier for locus.}
+\item{Map.In}{data frame with the mapping information, i.e., Chromosome containing the locus, genetic map position (cM), and unique identifier for locus. One row per marker (column of \code{Markers}).}
 
-\item{linkDes}{Linkage disequilibrium matrix with the size of the total number of SNPs. This is optional, and it should be used only if the information on the genetic map is not available.}
+\item{linkDes}{matrix with the recombination frequencies between SNPs (size equal to the total number of SNPs), used as \eqn{r = 1 - 2\,linkDes}. This is optional, and it should be used only if the information on the genetic map is not available. In this case \code{Map.In} gives the chromosome and the SNP id.}
 
 \item{propSel}{Value representing the proportion of the selected individuals. Default is 0.05.}
 
 \item{Method}{Which method should be used to calculates the progeny variances. The implemented methods are Phased and NonPhased.}
 
-\item{ploidy}{Data ploidy (generally an even number). Default=2.}
+\item{ploidy}{Data ploidy, an even number (2, 4, 6, ...). Default=2.}
 
 \item{n_threads}{Indicates the number of threads internally used in rcpp. Default=1.}
 
-\item{display_progress}{Display the progress bar. Default is TRUE.}
+\item{display_progress}{Display the progress bar (only for large mating plans). Default is TRUE.}
+
+\item{ldMat}{Only for \code{Method = "NonPhased"}: linkage disequilibrium used to approximate the covariance between loci of unphased parents. \code{NULL} (default): correlation between the dosages of the individuals in \code{Markers}, within chromosome. A matrix of dosages (individuals in rows, the same markers and order as the columns of \code{Markers}) of a reference population: the correlation is computed from it, within chromosome (recommended; only the blocks of each chromosome are computed). A \code{p x p} correlation matrix between markers. \code{0}: no covariance between loci.}
 }
 \value{
-A data frame with means, variances, and usefulness for each pair of
-crosses presented in the MatePlan.
+A list. The first element is a data frame with means, additive and
+dominance (orthogonal) variances, standard deviations, and usefulness for
+each cross presented in the MatePlan. The second element is a data frame
+(Parent1, Parent2, Y = usefulness, K) to be used in the optimization.
 }
 \description{
-Predicts usefulness component for a set of crosses. It accounts for only one
-trait controlled by additive effects. The variances were implemented according to Lehermeier et al. (2017), Bonk et al. (2016), and Wolfe et al. (2021). The genetic map is used to
-built a recombination map for the population (we implemented the Haldane map function). Two methods are implemented, one that uses phased haplotypes and another that uses non phased diplotypes.
+Predicts usefulness component for a set of crosses for one trait controlled
+by additive and dominance effects, for diploids and autopolyploids of any
+even ploidy. The cross mean is exact for any ploidy and the progeny variance
+follows Bonk et al. (2016), generalised to any even ploidy, and split in two
+orthogonal parts within the family: \code{Var_A}, the variance of the
+within-family regression of the genetic value on the progeny dosages, and
+\code{Var_D}, the variance of the dominance deviations. The genetic map is used to
+built a recombination map for the population (Haldane map function). Two methods are implemented, one that uses phased haplotypes and another that uses non phased genotypes (dosages).
+}
+\details{
+Model: \eqn{G = \sum_j a_j x_j + d_j w_j}, with \eqn{x_j} the dosage
+(0 to \eqn{m}, the ploidy) and \eqn{w_j = x_j (m - x_j)}. Effects are given
+in the scaled coding of AlphaSimR and previous versions of SimpleMating:
+additive covariate \eqn{(x - m/2)(2/m)} and dominance covariate
+\eqn{x(m - x)(2/m)^2} (for diploids, -1/0/1 and 0/1/0). Assumptions:
+random bivalent pairing, no double reduction, no crossover interference.
+
+Within a cross, with \eqn{X} the sum of the parental dosages,
+\eqn{K = m - X}, \eqn{C_k} the gamete covariance matrix of parent \eqn{k}
+and \eqn{R_k} the within-gamete dominance covariance (zero for diploids):
+\deqn{Var_A = (a + Kd)' (C_1 + C_2) (a + Kd)}
+\deqn{Var_D = d' (4 C_1 \circ C_2 + R_1 + R_2) d}
+Both parts are uncorrelated within the family and \eqn{Var_A + Var_D} is the
+exact family variance. With \code{Method = "Phased"} and a genetic map the
+computation is linear in the number of markers per cross.
+
+With \code{Method = "NonPhased"} the linkage phase of the parents is
+unknown. The diagonal of the gamete covariances is exact; the covariance
+between loci \eqn{i} and \eqn{j} is approximated by
+\eqn{r_{ij} \rho_{ij} \sqrt{C_{ii} C_{jj}}} (and
+\eqn{(r_{ij} \rho_{ij})^2 \sqrt{R_{ii} R_{jj}}} for dominance), where
+\eqn{\rho} is the population correlation between dosages (see \code{ldMat}).
+This is an approximation: phased parents give the exact variance.
+Note that \code{linkDes} is not a linkage disequilibrium matrix: it replaces
+the genetic map (recombination frequencies); linkage disequilibrium enters
+only through \code{ldMat}.
 }
 \examples{
 \dontrun{

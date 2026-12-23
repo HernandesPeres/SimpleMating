@@ -13,6 +13,8 @@ Description: Provides tools for optimizing breeding crosses in genetic improveme
 Depends: R (>= 4.0)
 Imports:
     stats,
+    grDevices,
+    grid,
     ggplot2 (>= 3.3.6),
     Rcpp (>= 1.0.7),
     mco,
@@ -29,5 +31,8 @@ VignetteBuilder: knitr
 Suggests: 
     knitr,
     rmarkdown,
-    AGHmatrix (>= 2.1.0)
+    AGHmatrix (>= 2.1.0),
+    AlphaSimR,
+    testthat (>= 3.0.0)
 LazyData: true
+Config/testthat/edition: 3

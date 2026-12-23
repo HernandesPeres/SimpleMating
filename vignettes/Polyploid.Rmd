@@ -1,0 +1,197 @@
+---
+title: "Usefulness of crosses in polyploids (6x example)"
+author: "SimpleMating"
+date: "`r Sys.Date()`"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Usefulness of crosses in polyploids (6x example)}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(
+  collapse = TRUE,
+  comment = "#>",
+  eval = requireNamespace("AlphaSimR", quietly = TRUE)
+)
+```
+
+`getUsefAD()`, `getUsefAD_mt()`, `getTGV()` and `getLocusCor()` work for any
+even ploidy: set the argument `ploidy`. This example uses 100 hexaploid parents
+simulated with AlphaSimR.
+
+## 1. Parents (AlphaSimR)
+
+`runMacs()` simulates a population with realistic linkage disequilibrium (LD).
+MaCS has its own random numbers, so the results change a little from run to run.
+
+```{r}
+library(SimpleMating)
+library(AlphaSimR)
+
+founders <- runMacs(nInd = 500, nChr = 3, segSites = 300, ploidy = 6)
+SP <- SimParam$new(founders)
+SP$addTraitAD(nQtlPerChr = 300, mean = 10, var = 1, meanDD = 0.3, varDD = 0.2)
+
+refPop  <- newPop(founders)   # reference population (500 individuals)
+parents <- refPop[1:100]      # 100 candidate parents
+```
+
+## 2. Input data
+
+| Argument | What it must contain | From AlphaSimR |
+|---|---|---|
+| `Markers` (`Method = "Phased"`) | haplotypes coded 0/1; **6 rows per parent** named `<ID>_1` ... `<ID>_6`; one column per marker | `pullQtlHaplo()` |
+| `Markers` (`Method = "NonPhased"`) | dosages from 0 to 6; one row per parent (row names = IDs) | `pullQtlGeno()` |
+| `Map.In` | data frame: chromosome, position **in cM**, marker id; one row per column of `Markers`, in the same order | `getQtlMap()` (position x 100) |
+| `addEff`, `domEff` | one effect per marker, in the same order as the columns of `Markers` | `SP$traits[[1]]@addEff`, `@domEff` (used as they are) |
+| `K` | relationship matrix with the parent IDs as row and column names | any |
+| `ploidy` | `6` | |
+| `ldMat` (only `"NonPhased"`) | LD between markers: dosages of a reference population (same markers, same order), a correlation matrix, or `0` | `pullQtlGeno()` |
+
+```{r}
+Haplo  <- pullQtlHaplo(parents)   # 600 x 900 (100 parents x 6 homologs)
+Dosage <- pullQtlGeno(parents)    # 100 x 900, values 0 to 6
+
+qtlMap <- getQtlMap(trait = 1)
+Map.In <- data.frame(chr = qtlMap$chr,
+                     pos = qtlMap$pos * 100,   # Morgan -> cM
+                     id  = qtlMap$id)
+
+addEff <- SP$traits[[1]]@addEff
+domEff <- SP$traits[[1]]@domEff
+
+Z <- scale(Dosage, scale = FALSE)
+K <- tcrossprod(Z) / ncol(Z)
+
+Haplo[1:7, 1:5]
+head(Map.In, 3)
+all(colnames(Haplo) == Map.In$id)   # markers in the same order
+```
+
+## 3. Usefulness of the crosses (phased parents)
+
+With phased parents the variance of the family is exact.
+
+```{r}
+plan <- planCross(TargetPop = parents@id, MateDesign = "half")
+
+usef <- getUsefAD(MatePlan = plan,
+                  Markers = Haplo,
+                  addEff = addEff,
+                  domEff = domEff,
+                  K = K,
+                  Map.In = Map.In,
+                  propSel = 0.05,
+                  Method = "Phased",
+                  ploidy = 6,
+                  display_progress = FALSE)
+
+head(usef[[1]], 10)
+```
+
+* `Mean`: exact mean of the cross (add `SP$traits[[1]]@intercept` to compare
+  with `gv()` of AlphaSimR).
+* `Var_A`, `Var_D`: additive and dominance variances within the family (the two
+  parts are uncorrelated and add up to the genetic variance of the family).
+* `Usefulness`: `Mean + i * sqrt(Var_A + Var_D)`.
+* `usef[[2]]` is the input for `selectCrosses()`.
+
+## 4. Unphased parents and linkage disequilibrium
+
+Without phase (dosages only), the variance of each locus is still exact, but the
+covariance between two loci depends on the unknown phase of the parents. It is
+approximated with the LD of the population:
+
+$$C_{ij} \approx r_{ij}\,\rho_{ij}\sqrt{C_{ii}C_{jj}}$$
+
+where $r_{ij} = 1 - 2c_{ij}$ comes from the genetic map and $\rho_{ij}$ is the
+correlation between the dosages of loci $i$ and $j$ in the population (squared
+terms are used for dominance). The argument `ldMat` gives $\rho$:
+
+* **dosages of a reference population** (recommended), here `pullQtlGeno(refPop)`.
+  The correlation is computed within each chromosome;
+* `NULL` (default): computed from the individuals in `Markers` (here, only the
+  100 parents);
+* a correlation matrix between markers;
+* `0`: no covariance between loci.
+
+```{r}
+DosRef <- pullQtlGeno(refPop)   # 500 x 900, same markers as Dosage
+
+usefLD <- getUsefAD(MatePlan = plan,
+                    Markers = Dosage,
+                    addEff = addEff,
+                    domEff = domEff,
+                    K = K,
+                    Map.In = Map.In,
+                    Method = "NonPhased",
+                    ploidy = 6,
+                    ldMat = DosRef,
+                    display_progress = FALSE)
+
+usefNoLD <- getUsefAD(MatePlan = plan, Markers = Dosage, addEff = addEff,
+                      domEff = domEff, K = K, Map.In = Map.In,
+                      Method = "NonPhased", ploidy = 6, ldMat = 0,
+                      display_progress = FALSE)
+
+head(usefLD[[1]], 5)
+```
+
+Here the phase is known, so we can check how close the unphased predictions are
+to the exact (phased) ones:
+
+```{r}
+ids <- usef[[1]]$Cross.ID
+pick <- function(u, col) u[[1]][match(ids, u[[1]]$Cross.ID), col]
+
+data.frame(ldMat = c("DosRef (with LD)", "0 (no LD)"),
+           cor_Var_A = c(cor(pick(usef, "Var_A"), pick(usefLD, "Var_A")),
+                         cor(pick(usef, "Var_A"), pick(usefNoLD, "Var_A"))),
+           cor_Usefulness = c(cor(pick(usef, "Usefulness"), pick(usefLD, "Usefulness")),
+                              cor(pick(usef, "Usefulness"), pick(usefNoLD, "Usefulness"))))
+```
+
+LD brings the unphased variances closer to the exact ones, but phased parents
+are still better. (Here the usefulness depends mostly on the mean, which is
+exact in both cases, so it changes less than `Var_A`.)
+
+`linkDes` is **not** an LD matrix: it replaces the genetic map (recombination
+frequencies). LD enters only through `ldMat`.
+
+## 5. Correlation between loci within a cross
+
+`plot = TRUE` draws, for the chosen cross, the correlation between the additive
+(`add`) and dominance (`dom`) covariates of the loci (top) and its orthogonal
+version used to compute `Var_A` and `Var_D` (bottom). Blank tiles are zero.
+Use `Loci` to choose the markers (all markers by default).
+
+```{r locus-cor, fig.width = 5.5, fig.height = 9.5, fig.alt = "Heatmaps of the correlation between 30 segregating loci of chromosome 1 in the progeny of the best cross: joint additive and dominance matrix (top) and orthogonal matrix (bottom)."}
+best <- usef[[1]][1, ]   # cross with the highest usefulness
+
+# first 30 loci that segregate in this cross (heterozygous in a parent)
+het  <- Dosage[best$Parent1, ] %% 6 != 0 | Dosage[best$Parent2, ] %% 6 != 0
+loci <- Map.In$id[het][1:30]
+
+lc <- getLocusCor(Parent1 = best$Parent1,
+                  Parent2 = best$Parent2,
+                  Markers = Haplo,
+                  Map.In = Map.In,
+                  ploidy = 6,
+                  Loci = loci,
+                  plot = TRUE)
+```
+
+Both panels show the same loci in `add` and `dom`. In the bottom panel, a blank
+`dom` row is a locus whose dominance deviation does not segregate in this
+family (listed in `lc$keep` are the ones that do). This happens, for example,
+for simplex x nulliplex loci: the progeny has only dosages 0 and 1, so
+$w = x(6 - x)$ is a linear function of $x$ and the dominance effect of the
+locus goes entirely into `Var_A`.
+
+The matrices are also returned (`lc$joint`, `lc$orth`, ...); use
+`Output = "cov"` for covariances.
+
+The model assumes random bivalent pairing, no double reduction and the Haldane
+map function.

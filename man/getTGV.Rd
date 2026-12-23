@@ -19,7 +19,7 @@ getTGV(
 \item{MatePlan}{data frame with two columns indicating the crosses.}
 
 \item{Markers}{matrix with markers information for all candidate parents,
-coded as 0,1,2.}
+coded as dosages from 0 to \code{ploidy} (0,1,2 for diploids).}
 
 \item{addEff}{column vector (for one trait) or a matrix (for more than one trait) with additive marker effects.}
 
@@ -27,7 +27,7 @@ coded as 0,1,2.}
 
 \item{K}{relationship matrix between all candidates to parents.}
 
-\item{ploidy}{data ploidy (generally an even number). Default=2.}
+\item{ploidy}{data ploidy, an even number (2, 4, 6, ...). Default=2.}
 
 \item{Weights}{vector with the weights for each trait. Only used when more than one trait is given.}
 
@@ -37,9 +37,18 @@ coded as 0,1,2.}
 A data frame with all possible crosses from the MatePlan (Parent1 and Parent2), their total genetic value (Y), and covariance from the relationship matrix (K).
 }
 \description{
-The total genetic value for a set of crosses is estimated following the formulae proposed by Falconer and Mackay (1996). It uses the markers and the markers effects
+The total genetic value for a set of crosses is estimated following the formulae proposed by Falconer and Mackay (1996) for diploids, generalised to autopolyploids of any even ploidy. It uses the markers and the markers effects
 (additive and dominance effects). For more than one trait, the total genetic value is estimated by an index, a linear combination among the traits. Weights should be informed for each trait in this later case. The relationship matrix
 (K) here presented as an argument for creating the output as the input for the optimization function (selectCrosses).
+}
+\details{
+The mean of the cross is exact for any even ploidy \eqn{m}, under random
+bivalent pairing and no double reduction. Effects are given in the scaled
+coding of AlphaSimR and \code{\link{getUsefAD}}: additive covariate
+\eqn{(x - m/2)(2/m)} and dominance covariate \eqn{x(m - x)(2/m)^2}. With
+\eqn{X = x_1 + x_2} the sum of the parental dosages at a locus,
+\deqn{E[x] = X/2, \quad E[x(m - x)] = mX/2 - X^2/4 - \frac{x_1(m - x_1) + x_2(m - x_2)}{4(m - 1)}.}
+For diploids this is Falconer's \eqn{a(p_1 + p_2 - 1) + d(p_1 + p_2 - 2p_1p_2)}.
 }
 \examples{
 \dontrun{

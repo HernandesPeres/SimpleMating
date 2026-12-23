@@ -3,12 +3,12 @@
 # Package: SimpleMating
 #
 # File: getUsefAD.R
-# Contains: getUsefAD, getDiplotypes, theta
+# Contains: getUsefAD
 #
 # Written by Marco Antonio Peixoto
 #
 # First version: Mar-2022
-# Last update: Jan-2026
+# Last update: Dec-2026 (any even ploidy; orthogonal within-family variances)
 #
 # License: GPL-3
 #
@@ -17,25 +17,61 @@
 #'  Prediction of usefulness for a set of crosses (Single additive/dominance trait)
 #'
 #' @description
-#' Predicts usefulness component for a set of crosses. It accounts for only one
-#' trait controlled by additive effects. The variances were implemented according to Lehermeier et al. (2017), Bonk et al. (2016), and Wolfe et al. (2021). The genetic map is used to
-#' built a recombination map for the population (we implemented the Haldane map function). Two methods are implemented, one that uses phased haplotypes and another that uses non phased diplotypes.
+#' Predicts usefulness component for a set of crosses for one trait controlled
+#' by additive and dominance effects, for diploids and autopolyploids of any
+#' even ploidy. The cross mean is exact for any ploidy and the progeny variance
+#' follows Bonk et al. (2016), generalised to any even ploidy, and split in two
+#' orthogonal parts within the family: \code{Var_A}, the variance of the
+#' within-family regression of the genetic value on the progeny dosages, and
+#' \code{Var_D}, the variance of the dominance deviations. The genetic map is used to
+#' built a recombination map for the population (Haldane map function). Two methods are implemented, one that uses phased haplotypes and another that uses non phased genotypes (dosages).
+#'
+#' @details
+#' Model: \eqn{G = \sum_j a_j x_j + d_j w_j}, with \eqn{x_j} the dosage
+#' (0 to \eqn{m}, the ploidy) and \eqn{w_j = x_j (m - x_j)}. Effects are given
+#' in the scaled coding of AlphaSimR and previous versions of SimpleMating:
+#' additive covariate \eqn{(x - m/2)(2/m)} and dominance covariate
+#' \eqn{x(m - x)(2/m)^2} (for diploids, -1/0/1 and 0/1/0). Assumptions:
+#' random bivalent pairing, no double reduction, no crossover interference.
+#'
+#' Within a cross, with \eqn{X} the sum of the parental dosages,
+#' \eqn{K = m - X}, \eqn{C_k} the gamete covariance matrix of parent \eqn{k}
+#' and \eqn{R_k} the within-gamete dominance covariance (zero for diploids):
+#' \deqn{Var_A = (a + Kd)' (C_1 + C_2) (a + Kd)}
+#' \deqn{Var_D = d' (4 C_1 \circ C_2 + R_1 + R_2) d}
+#' Both parts are uncorrelated within the family and \eqn{Var_A + Var_D} is the
+#' exact family variance. With \code{Method = "Phased"} and a genetic map the
+#' computation is linear in the number of markers per cross.
+#'
+#' With \code{Method = "NonPhased"} the linkage phase of the parents is
+#' unknown. The diagonal of the gamete covariances is exact; the covariance
+#' between loci \eqn{i} and \eqn{j} is approximated by
+#' \eqn{r_{ij} \rho_{ij} \sqrt{C_{ii} C_{jj}}} (and
+#' \eqn{(r_{ij} \rho_{ij})^2 \sqrt{R_{ii} R_{jj}}} for dominance), where
+#' \eqn{\rho} is the population correlation between dosages (see \code{ldMat}).
+#' This is an approximation: phased parents give the exact variance.
+#' Note that \code{linkDes} is not a linkage disequilibrium matrix: it replaces
+#' the genetic map (recombination frequencies); linkage disequilibrium enters
+#' only through \code{ldMat}.
 #'
 #' @param MatePlan data frame with the two columns indicating the crosses.
-#' @param Markers matrix with markers information for all candidate parents, coded as 0,1,2. If Method is equal 'Phased', phased haplotypes should be given and the markers is coded as 0 and 1. Missing values should be coded as NA.
+#' @param Markers matrix with markers information for all candidate parents. If \code{Method = "NonPhased"}, dosages coded from 0 to \code{ploidy} (0,1,2 for diploids), one row per individual. If \code{Method = "Phased"}, phased haplotypes coded as 0 and 1, with \code{ploidy} rows per individual named \code{<ID>_<homolog>} (e.g. \code{ID1_1}, \code{ID1_2}, ...). Missing values should be coded as NA (imputed by the marker mean).
 #' @param addEff column vector with additive marker effects for the trait.
 #' @param domEff column vector with dominance markers effects for the trait.
 #' @param K relationship matrix.
-#' @param Map.In data frame with the mapping information, i.e., Chromosome containing the locus, genetic map position, and unique identifier for locus.
-#' @param linkDes Linkage disequilibrium matrix with the size of the total number of SNPs. This is optional, and it should be used only if the information on the genetic map is not available.
+#' @param Map.In data frame with the mapping information, i.e., Chromosome containing the locus, genetic map position (cM), and unique identifier for locus. One row per marker (column of \code{Markers}).
+#' @param linkDes matrix with the recombination frequencies between SNPs (size equal to the total number of SNPs), used as \eqn{r = 1 - 2\,linkDes}. This is optional, and it should be used only if the information on the genetic map is not available. In this case \code{Map.In} gives the chromosome and the SNP id.
 #' @param propSel Value representing the proportion of the selected individuals. Default is 0.05.
 #' @param Method Which method should be used to calculates the progeny variances. The implemented methods are Phased and NonPhased.
-#' @param ploidy Data ploidy (generally an even number). Default=2.
+#' @param ploidy Data ploidy, an even number (2, 4, 6, ...). Default=2.
 #' @param n_threads Indicates the number of threads internally used in rcpp. Default=1.
-#' @param display_progress Display the progress bar. Default is TRUE.
-#' 
-#' @return A data frame with means, variances, and usefulness for each pair of
-#' crosses presented in the MatePlan.
+#' @param display_progress Display the progress bar (only for large mating plans). Default is TRUE.
+#' @param ldMat Only for \code{Method = "NonPhased"}: linkage disequilibrium used to approximate the covariance between loci of unphased parents. \code{NULL} (default): correlation between the dosages of the individuals in \code{Markers}, within chromosome. A matrix of dosages (individuals in rows, the same markers and order as the columns of \code{Markers}) of a reference population: the correlation is computed from it, within chromosome (recommended; only the blocks of each chromosome are computed). A \code{p x p} correlation matrix between markers. \code{0}: no covariance between loci.
+#'
+#' @return A list. The first element is a data frame with means, additive and
+#' dominance (orthogonal) variances, standard deviations, and usefulness for
+#' each cross presented in the MatePlan. The second element is a data frame
+#' (Parent1, Parent2, Y = usefulness, K) to be used in the optimization.
 #'
 #' @author Marco Antonio Peixoto, \email{marco.peixotom@@gmail.com}
 #'
@@ -105,7 +141,8 @@
 #'
 #' @export
 
-getUsefAD <- function(MatePlan, Markers, addEff, domEff, K, Map.In, linkDes=NULL, propSel = 0.05, Method = "Phased", ploidy = 2, n_threads = 1, display_progress = TRUE) {
+
+getUsefAD <- function(MatePlan, Markers, addEff, domEff, K, Map.In, linkDes=NULL, propSel = 0.05, Method = "Phased", ploidy = 2, n_threads = 1, display_progress = TRUE, ldMat = NULL) {
   
   if (!("data.frame" %in% class(MatePlan))) {
     stop("Argument 'MatePlan' is not a data frame.\n")
@@ -123,678 +160,39 @@ getUsefAD <- function(MatePlan, Markers, addEff, domEff, K, Map.In, linkDes=NULL
     stop("You should give at least one of them, linkage desiquilibrium matrix or the map information. \n")
   }
   
-  
-  gnames <- unique(c(MatePlan[, 1], MatePlan[, 2]))
-  MatePlan$Cross.ID <- paste0(MatePlan[, 1], "_", MatePlan[, 2])
-  colnames(MatePlan) <- c("Parent1", "Parent2", "Cross.ID")
-  
-  if (Method == "Phased") {
-    if(is.null(linkDes)){
-      EffA <- as.matrix(addEff)
-      EffD <- as.matrix(domEff)
-      
-      # Impute the haplotypes by the mean
-      Markers <- apply(Markers, 2, FUN = function(wna) sapply(wna, function(ina) ifelse(is.na(ina), mean(wna, na.rm = TRUE), ina)))
-      MarkersMean <- getDiplotypes(Markers)
-      
-      if (!any(gnames %in% rownames(MarkersMean))) {
-        stop("Some individuals from 'MatePlan' are missing in 'Markers'.\n")
-      }
-      
-      # Get parent indices
-      parent1_idx <- match(MatePlan$Parent1, rownames(MarkersMean))
-      parent2_idx <- match(MatePlan$Parent2, rownames(MarkersMean))
-      
-      # Check for missing parents
-      if (any(is.na(parent1_idx)) || any(is.na(parent2_idx))) {
-        stop("Some parents not found in Markers matrix.\n")
-      }
-      
-      # Compute total genetic value using Rcpp
-      Mean.tgv <- getTGVcpp(MarkersMean, EffA, EffD, parent1_idx, 
-                            parent2_idx, ploidy)
-      MatePlan$Mean <- round(Mean.tgv, digits = 5)
-      
-      
-      # Splitting for later
-      Map.In[,1] <- factor(Map.In[,1], levels = unique(Map.In[,1])) 
-      Markers_name <- names(domEff) <- names(addEff) <- colnames(Markers) <- Map.In[, 3]
-      Map.Chr <- split(Map.In, Map.In[, 1, drop = FALSE])
-      Map.Pos <- split(Markers_name, Map.In[, 1, drop = FALSE])
-      Map.EffA <- split(addEff, Map.In[, 1, drop = FALSE])
-      Map.EffD <- split(domEff, Map.In[, 1, drop = FALSE])
-      
-      # Estimating recombination
-      rMat <- lapply(Map.Chr, FUN = function(.a) thetaEigen(.a[,2]))
-      MCov <- lapply(rMat, FUN = function(cFreq) 1 - (2 * cFreq))
-      
-      # Function to predict
-      predVar <- function(nCross, n_threads = n_threads) {
-        
-        n_crosses <- nrow(nCross)
-        
-        # Prepare data structures
-        parent1_rows_list <- vector("list", n_crosses)
-        parent2_rows_list <- vector("list", n_crosses)
-        mcov_chr_list <- vector("list", n_crosses)
-        pos_seg_list <- vector("list", n_crosses)
-        effA_chr_list <- vector("list", n_crosses)
-        effD_chr_list <- vector("list", n_crosses)
-        
-        pb <- txtProgressBar(min = 0, max = n_crosses, style = 3)
-        for (i in 1:n_crosses) {
-          Matepair <- as.character(nCross[i, ])
-          
-          # Get row indices for phased haplotypes
-          p1_pattern <- paste0("^", Matepair[1], "_")
-          p2_pattern <- paste0("^", Matepair[2], "_")
-          parent1_rows_list[[i]] <- which(grepl(p1_pattern, rownames(Markers)))
-          parent2_rows_list[[i]] <- which(grepl(p2_pattern, rownames(Markers)))
-          
-          # Get phased parents
-          Phased_Par <- rbind(
-            Markers[parent1_rows_list[[i]], , drop = FALSE],
-            Markers[parent2_rows_list[[i]], , drop = FALSE]
-          )
-          
-          # Find segregating SNPs
-          SNPseg <- which(!colSums(Phased_Par) %in% c(0, 4))
-          SNPseg.Chr <- lapply(Map.Pos, intersect, Markers_name[SNPseg])
-          Pos_Seg <- mapply(Map.Pos, SNPseg.Chr, 
-                            FUN = function(.a, .b) which(.a %in% .b), 
-                            SIMPLIFY = FALSE)
-          
-          pos_seg_list[[i]] <- Pos_Seg
-          mcov_chr_list[[i]] <- mapply(Pos_Seg, MCov, 
-                                       FUN = function(.a, .b) .b[.a, .a], 
-                                       SIMPLIFY = FALSE)
-          effA_chr_list[[i]] <- mapply(Pos_Seg, Map.EffA, 
-                                       FUN = function(.a, .b) .b[.a], 
-                                       SIMPLIFY = FALSE)
-          effD_chr_list[[i]] <- mapply(Pos_Seg, Map.EffD, 
-                                       FUN = function(.a, .b) .b[.a], 
-                                       SIMPLIFY = FALSE)
-          if (display_progress) setTxtProgressBar(pb, i)
-        }
-        close(pb)
-        
-        # Call C++ function
-        result <- crossStADcpp(
-          markers = Markers,
-          parent1_rows_list = parent1_rows_list,
-          parent2_rows_list = parent2_rows_list,
-          mcov_chr_list = mcov_chr_list,
-          pos_seg_list = pos_seg_list,
-          effA_chr_list = effA_chr_list,
-          effD_chr_list = effD_chr_list,
-          parent1_names = nCross[, 1],
-          parent2_names = nCross[, 2],
-          n_threads = n_threads
-        )
-        
-        # Convert to data frame
-        data.frame(
-          Parent1 = result$Parent1,
-          Parent2 = result$Parent2,
-          Var_A = result$Var_A,
-          Var_D = result$Var_D,
-          stringsAsFactors = FALSE
-        )
-      }
-      
-      # Preparing the list of crosses and predicting it
-      cros2cores <- list(`1` = MatePlan[, c(1:2)])
-      tmp_var <- lapply(cros2cores, predVar, n_threads = n_threads)
-      
-      # Organizing the output
-      MateVar <- do.call("rbind", tmp_var)
-      MateVar$Cross.ID <- paste0(MateVar[, 1], "_", MateVar[, 2])
-      MatePlan <- merge(MatePlan, MateVar[, -c(1:2)], by = "Cross.ID")
-      
-      # Estimates
-      MatePlan$sdA <- round(sqrt(MatePlan$Var_A), 5)
-      MatePlan$sdD <- round(sqrt(MatePlan$Var_D), 5)
-      MatePlan <- MatePlan[, c(1:5, 7, 6, 8)]
-      selin <- dnorm(qnorm(1 - propSel)) / propSel
-      
-      calcuf <- function(x) {
-        mean <- as.numeric(x[4])
-        std <- selin * sqrt(as.numeric(x[5]) + as.numeric(x[7]))
-        uc <- round(mean + std, 5)
-        return(uc)
-      }
-      
-      MatePlan$Usefulness <- apply(MatePlan, 1, function(x) calcuf(x))
-      
-    }else{
-      
-      EffA <- as.matrix(addEff)
-      EffD <- as.matrix(domEff)
-      
-      # Imputation
-      Markers <- apply(Markers, 2, FUN = function(wna) sapply(wna, function(ina) ifelse(is.na(ina), mean(wna, na.rm = TRUE), ina)))
-      MarkersMean <- getDiplotypes(Markers)
-      
-      if (!any(gnames %in% rownames(MarkersMean))) {
-        stop("Some individuals from 'MatePlan' are missing in 'Markers'.\n")
-      }
-      
-      # Get parent indices
-      parent1_idx <- match(MatePlan$Parent1, rownames(MarkersMean))
-      parent2_idx <- match(MatePlan$Parent2, rownames(MarkersMean))
-      
-      # Check for missing parents
-      if (any(is.na(parent1_idx)) || any(is.na(parent2_idx))) {
-        stop("Some parents not found in Markers matrix.\n")
-      }
-      
-      # Compute total genetic value using Rcpp
-      Mean.tgv <- getTGVcpp(MarkersMean, EffA, EffD, parent1_idx, 
-                            parent2_idx, ploidy)
-      MatePlan$Mean <- round(Mean.tgv, digits = 5)
-      
-      # Splitting for later
-      Map.In[,1] <- factor(Map.In[,1], levels = unique(Map.In[,1])) 
-      Markers_name <- names(domEff) <- names(addEff) <- colnames(linkDes) <- rownames(linkDes) <- colnames(Markers) <- Map.In[,2]
-      Map.Pos <- split(Markers_name, Map.In[, 1, drop = FALSE])
-      Map.EffA <- split(addEff, Map.In[, 1, drop = FALSE])
-      Map.EffD <- split(domEff, Map.In[, 1, drop = FALSE])
-      block_sizes <- table(Map.In[,1])
-      
-      # Estimating recombination (theta) from linkage disequilibrium
-      rMat <- list()
-      for(i in 1:(length(block_sizes))){
-        iMat <- sum(block_sizes[1:i-1]) + 1
-        jMat <- sum(block_sizes[1:i])
-        rMat[[i]] = linkDes[iMat:jMat, iMat:jMat]
-      }
-      
-      MCov <- lapply(rMat, FUN = function(cFreq) 1 - (2 * cFreq))
-      MCov <- setNames(MCov, names(block_sizes))
-      
-      # Function to predict
-      predVar <- function(nCross, n_threads = n_threads) {
-        
-        n_crosses <- nrow(nCross)
-        
-        # Prepare data structures
-        parent1_rows_list <- vector("list", n_crosses)
-        parent2_rows_list <- vector("list", n_crosses)
-        mcov_chr_list <- vector("list", n_crosses)
-        pos_seg_list <- vector("list", n_crosses)
-        effA_chr_list <- vector("list", n_crosses)
-        effD_chr_list <- vector("list", n_crosses)
-        
-        pb <- txtProgressBar(min = 0, max = n_crosses, style = 3)
-        for (i in 1:n_crosses) {
-          Matepair <- as.character(nCross[i, ])
-          
-          # Get row indices for phased haplotypes
-          p1_pattern <- paste0("^", Matepair[1], "_")
-          p2_pattern <- paste0("^", Matepair[2], "_")
-          parent1_rows_list[[i]] <- which(grepl(p1_pattern, rownames(Markers)))
-          parent2_rows_list[[i]] <- which(grepl(p2_pattern, rownames(Markers)))
-          
-          # Get phased parents
-          Phased_Par <- rbind(
-            Markers[parent1_rows_list[[i]], , drop = FALSE],
-            Markers[parent2_rows_list[[i]], , drop = FALSE]
-          )
-          
-          # Find segregating SNPs
-          SNPseg <- which(!colSums(Phased_Par) %in% c(0, 4))
-          SNPseg.Chr <- lapply(Map.Pos, intersect, Markers_name[SNPseg])
-          Pos_Seg <- mapply(Map.Pos, SNPseg.Chr, 
-                            FUN = function(.a, .b) which(.a %in% .b), 
-                            SIMPLIFY = FALSE)
-          
-          pos_seg_list[[i]] <- Pos_Seg
-          mcov_chr_list[[i]] <- mapply(Pos_Seg, MCov, 
-                                       FUN = function(.a, .b) .b[.a, .a], 
-                                       SIMPLIFY = FALSE)
-          effA_chr_list[[i]] <- mapply(Pos_Seg, Map.EffA, 
-                                       FUN = function(.a, .b) .b[.a], 
-                                       SIMPLIFY = FALSE)
-          effD_chr_list[[i]] <- mapply(Pos_Seg, Map.EffD, 
-                                       FUN = function(.a, .b) .b[.a], 
-                                       SIMPLIFY = FALSE)
-          if (display_progress) setTxtProgressBar(pb, i)
-        }
-        close(pb)
-        
-        # Call C++ function
-        result <- crossStADcpp(
-          markers = Markers,
-          parent1_rows_list = parent1_rows_list,
-          parent2_rows_list = parent2_rows_list,
-          mcov_chr_list = mcov_chr_list,
-          pos_seg_list = pos_seg_list,
-          effA_chr_list = effA_chr_list,
-          effD_chr_list = effD_chr_list,
-          parent1_names = nCross[, 1],
-          parent2_names = nCross[, 2],
-          n_threads = n_threads
-        )
-        
-        # Convert to data frame
-        data.frame(Parent1 = result$Parent1,
-                   Parent2 = result$Parent2,
-                   Var_A = result$Var_A,
-                   Var_D = result$Var_D,
-                   stringsAsFactors = FALSE
-        )
-      }
-      
-      # Preparing the list of crosses and predicting it
-      cros2cores <- list(`1` = MatePlan[, c(1:2)])
-      tmp_var <- lapply(cros2cores, predVar, n_threads = n_threads)
-      MateVar <- do.call("rbind", tmp_var)
-      # Organizing the outputs
-      MateVar$Cross.ID <- paste0(MateVar[, 1], "_", MateVar[, 2])
-      MatePlan <- merge(MatePlan, MateVar[, -c(1:2)], by = "Cross.ID")
-      # Estimates
-      MatePlan$sdA <- round(sqrt(MatePlan$Var_A), 5)
-      MatePlan$sdD <- round(sqrt(MatePlan$Var_D), 5)
-      MatePlan <- MatePlan[, c(1:5, 7, 6, 8)]
-      selin <- dnorm(qnorm(1 - propSel)) / propSel
-      calcuf <- function(x) {
-        mean <- as.numeric(x[4])
-        std <- selin * sqrt(as.numeric(x[5]) + as.numeric(x[7]))
-        uc <- round(mean + std, 5)
-        return(uc)
-      }
-      MatePlan$Usefulness <- apply(MatePlan, 1, function(x) calcuf(x))
-      
-      
-    }
-  } else if (Method == "NonPhased") {
-    if(is.null(linkDes)){
-      
-      EffA <- as.matrix(addEff)
-      EffD <- as.matrix(domEff)
-      Markers <- imputeMarkersCpp(Markers) 
-      
-      if (!any(gnames %in% rownames(Markers))) {
-        stop("Some individuals from 'MatePlan' are missing in 'Markers'.\n")
-      }
-      
-      # Get parent indices
-      parent1_idx <- match(MatePlan$Parent1, rownames(Markers))
-      parent2_idx <- match(MatePlan$Parent2, rownames(Markers))
-      
-      # Check for missing parents
-      if (any(is.na(parent1_idx)) || any(is.na(parent2_idx))) {
-        stop("Some parents not found in Markers matrix.\n")
-      }
-      
-      # Compute total genetic value using Rcpp
-      Mean.tgv <- getTGVcpp(Markers, EffA, EffD, parent1_idx, 
-                            parent2_idx, ploidy)
-      MatePlan$Mean <- round(Mean.tgv, digits = 5)
-      
-      # Splitting for later
-      Map.In[,1] <- factor(Map.In[,1], levels = unique(Map.In[,1])) 
-      Markers_name <- names(domEff) <- names(addEff) <- colnames(Markers) <- Map.In[, 3]
-      Map.Chr <- split(Map.In, Map.In[, 1, drop = FALSE])
-      Map.Pos <- split(Markers_name, Map.In[, 1, drop = FALSE])
-      Map.EffA <- split(addEff, Map.In[, 1, drop = FALSE])
-      Map.EffD <- split(domEff, Map.In[, 1, drop = FALSE])
-      
-      # Estimating recombination
-      rMat <- lapply(Map.Chr, FUN = function(.a) thetaEigen(.a[,2]))
-      MCov <- lapply(X = rMat, FUN = function(cFreq) 1 - (2 * cFreq))
-      
-      # Center markers and prepare dominance matrix
-      Markers <- Markers - 1
-      MarkersD <- Markers
-      MarkersD[MarkersD == -1] <- 1
-      
-      HDiag <- function(markersIn) {
-        meanM <- abs(colSums(markersIn))
-        meanM[meanM == 1] <- 0.5
-        meanM[meanM == 0] <- 1
-        if (length(meanM) == 1) {
-          mat <- matrix(meanM, nrow = 1, ncol = 1)
-        } else {
-          mat <- diag(meanM)
-        }
-        return(mat)
-      }
-      HDiag.D <- function(markersDIn) {
-        meanMD <- abs(colSums(markersDIn))
-        meanMD[meanMD == 0] <- 1
-        meanMD[meanMD == 2] <- 0
-        if (length(meanMD) == 1) {
-          matD <- matrix(meanMD, nrow = 1, ncol = 1)
-        } else {
-          matD <- diag(meanMD)
-        }
-        return(matD)
-      }
-      
-      # Function to predict variance using Rcpp
-      predVar <- function(nCross, n_threads = n_threads) {
-        
-        n_crosses <- nrow(nCross)
-        parent1_rows_list <- vector("list", n_crosses)
-        parent2_rows_list <- vector("list", n_crosses)
-        mcov_chr_list     <- vector("list", n_crosses)
-        mcovD_chr_list    <- vector("list", n_crosses)
-        pos_seg_list      <- vector("list", n_crosses)
-        effA_chr_list     <- vector("list", n_crosses)
-        effD_chr_list     <- vector("list", n_crosses)
-        
-        pb <- txtProgressBar(min = 0, max = n_crosses, style = 3)
-        for (i in 1:n_crosses) {
-          Matepair <- as.character(nCross[i, ])
-          
-          # For NonPhased each parent is a single row
-          parent1_rows_list[[i]] <- which(rownames(Markers) == Matepair[1])
-          parent2_rows_list[[i]] <- which(rownames(Markers) == Matepair[2])
-          
-          # Additive segregating SNPs
-          Total_SNP  <- Markers[Matepair, , drop = FALSE]
-          SNPseg     <- which(!colMeans(Total_SNP) %in% c(1, -1))
-          SNPseg.Chr <- lapply(Map.Pos, intersect, Markers_name[SNPseg])
-          Pos_Seg    <- mapply(Map.Pos, SNPseg.Chr,
-                               FUN = function(.a, .b) which(.a %in% .b),
-                               SIMPLIFY = FALSE)
-          parGen <- lapply(SNPseg.Chr, function(tmp) Markers[Matepair, tmp, drop = FALSE])
-          Hij    <- lapply(parGen, HDiag)
-          SNPseg.MCov <- mapply(Pos_Seg, MCov,
-                                FUN = function(.a, .b) .b[.a, .a],
-                                SIMPLIFY = FALSE)
-          # Additive covariance: MCov %*% HDiag  (matches original crospredPar)
-          VarCov <- mapply(SNPseg.MCov, Hij,
-                           FUN = function(.a, .b) .a %*% .b,
-                           SIMPLIFY = FALSE)
-          
-          # Dominance segregating SNPs
-          Total_SNPD  <- MarkersD[Matepair, , drop = FALSE]
-          SNPsegD     <- which(!colSums(Total_SNPD) == 2)
-          SNPseg.ChrD <- lapply(Map.Pos, intersect, Markers_name[SNPsegD])
-          Pos_SegD    <- mapply(Map.Pos, SNPseg.ChrD,
-                                FUN = function(.a, .b) which(.a %in% .b),
-                                SIMPLIFY = FALSE)
-          SNPseg.MCovD <- mapply(Pos_SegD, MCov,
-                                 FUN = function(.a, .b) .b[.a, .a],
-                                 SIMPLIFY = FALSE)
-          # Dominance covariance: MCov^2 (elementwise), then %*% HDiag.D
-          parGenD <- lapply(SNPseg.ChrD, function(tmp) MarkersD[Matepair, tmp, drop = FALSE])
-          HijD    <- lapply(parGenD, HDiag.D)
-          MCovD   <- Map("*", SNPseg.MCovD, SNPseg.MCovD)
-          VarCovD <- mapply(MCovD, HijD,
-                            FUN = function(.a, .b) .a %*% .b,
-                            SIMPLIFY = FALSE)
-          
-          pos_seg_list[[i]]   <- Pos_Seg
-          mcov_chr_list[[i]]  <- VarCov   # additive: MCov %*% HDiag
-          mcovD_chr_list[[i]] <- VarCovD  # dominance: MCov^2 %*% HDiag.D
-          effA_chr_list[[i]]  <- mapply(Pos_Seg, Map.EffA,
-                                        FUN = function(.a, .b) .b[.a],
-                                        SIMPLIFY = FALSE)
-          effD_chr_list[[i]]  <- mapply(Pos_SegD, Map.EffD,
-                                        FUN = function(.a, .b) .b[.a],
-                                        SIMPLIFY = FALSE)
-          if (display_progress) setTxtProgressBar(pb, i)
-        }
-        close(pb)
-        
-        # Call NonPhased C++ function (fully pre-computed covariance matrices
-        # passed directly from R; no marker access needed inside C++)
-        result <- crossStADNPcpp(
-          markers        = Markers,
-          parent1_rows_list   = parent1_rows_list,
-          parent2_rows_list   = parent2_rows_list,
-          mcov_chr_list  = mcov_chr_list,
-          mcovD_chr_list = mcovD_chr_list,
-          pos_seg_list   = pos_seg_list,
-          effA_chr_list  = effA_chr_list,
-          effD_chr_list  = effD_chr_list,
-          parent1_names  = nCross[, 1],
-          parent2_names  = nCross[, 2],
-          n_threads      = n_threads
-        )
-        
-        data.frame(
-          Parent1 = result$Parent1,
-          Parent2 = result$Parent2,
-          Var_A   = result$Var_A,
-          Var_D   = result$Var_D,
-          stringsAsFactors = FALSE
-        )
-      }
-      
-      cros2cores <- list(`1` = MatePlan[, c(1:2)])
-      
-      # Estimation of variance
-      tmp_var <- lapply(cros2cores, predVar, n_threads = n_threads)
-      
-      # Organizing the outputs
-      MateVar <- do.call("rbind", tmp_var)
-      MateVar$Cross.ID <- paste0(MateVar[, 1], "_", MateVar[, 2])
-      MatePlan <- merge(MatePlan, MateVar[, -c(1:2)], by = "Cross.ID")
-      
-      # Estimates
-      MatePlan$sdA <- round(sqrt(MatePlan$Var_A), 5)
-      MatePlan$sdD <- round(sqrt(MatePlan$Var_D), 5)
-      MatePlan <- MatePlan[, c(1:5, 7, 6, 8)]
-      selin <- dnorm(qnorm(1 - propSel)) / propSel
-      calcuf <- function(x) {
-        mean <- as.numeric(x[4])
-        std <- selin * sqrt(as.numeric(x[5]) + as.numeric(x[7]))
-        uc <- round(mean + std, 5)
-        return(uc)
-      }
-      MatePlan$Usefulness <- apply(MatePlan, 1, function(x) calcuf(x))
-      
-    }else{
-      
-      EffA <- as.matrix(addEff)
-      EffD <- as.matrix(domEff)
-      Markers <- imputeMarkersCpp(Markers)
-      
-      if (!any(gnames %in% rownames(Markers))) {
-        stop("Some individuals from 'MatePlan' are missing in 'Markers'.\n")
-      }
-      
-      # Get parent indices
-      parent1_idx <- match(MatePlan$Parent1, rownames(Markers))
-      parent2_idx <- match(MatePlan$Parent2, rownames(Markers))
-      
-      # Check for missing parents
-      if (any(is.na(parent1_idx)) || any(is.na(parent2_idx))) {
-        stop("Some parents not found in Markers matrix.\n")
-      }
-      
-      # Compute total genetic value using Rcpp
-      Mean.tgv <- getTGVcpp(Markers, EffA, EffD, parent1_idx, 
-                            parent2_idx, ploidy)
-      MatePlan$Mean <- round(Mean.tgv, digits = 5)
-      
-      
-      # Splitting for later
-      Map.In[,1] <- factor(Map.In[,1], levels = unique(Map.In[,1])) 
-      Markers_name <- names(domEff) <- names(addEff) <- colnames(Markers) <- colnames(linkDes) <- rownames(linkDes) <- Map.In[,2]
-      Map.Pos <- split(Markers_name, Map.In[, 1, drop = FALSE])
-      Map.EffA <- split(addEff, Map.In[, 1, drop = FALSE])
-      Map.EffD <- split(domEff, Map.In[, 1, drop = FALSE])
-      block_sizes <- table(Map.In[,1])
-      rMat <- list()
-      
-      # Recombination based on linkage disequilibrium matrix
-      for(i in 1:(length(block_sizes))){
-        iMat <- sum(block_sizes[1:i-1]) + 1
-        jMat <- sum(block_sizes[1:i])
-        rMat[[i]] = linkDes[iMat:jMat, iMat:jMat]
-      }
-      
-      # same as before
-      MCov <- lapply(rMat, FUN = function(cFreq) 1 - (2 * cFreq))
-      MCov <- setNames(MCov, names(block_sizes))
-      
-      # Center markers and prepare dominance matrix
-      Markers <- Markers - 1
-      MarkersD <- Markers
-      MarkersD[MarkersD == -1] <- 1
-      
-      HDiag <- function(markersIn) {
-        meanM <- abs(colSums(markersIn))
-        meanM[meanM == 1] <- 0.5
-        meanM[meanM == 0] <- 1
-        if (length(meanM) == 1) {
-          mat <- matrix(meanM, nrow = 1, ncol = 1)
-        } else {
-          mat <- diag(meanM)
-        }
-        return(mat)
-      }
-      HDiag.D <- function(markersDIn) {
-        meanMD <- abs(colSums(markersDIn))
-        meanMD[meanMD == 0] <- 1
-        meanMD[meanMD == 2] <- 0
-        if (length(meanMD) == 1) {
-          matD <- matrix(meanMD, nrow = 1, ncol = 1)
-        } else {
-          matD <- diag(meanMD)
-        }
-        return(matD)
-      }
-      
-      # Function to predict variance using Rcpp
-      predVar <- function(nCross, n_threads = n_threads) {
-        
-        n_crosses <- nrow(nCross)
-        parent1_rows_list <- vector("list", n_crosses)
-        parent2_rows_list <- vector("list", n_crosses)
-        mcov_chr_list     <- vector("list", n_crosses)
-        mcovD_chr_list    <- vector("list", n_crosses)
-        pos_seg_list      <- vector("list", n_crosses)
-        effA_chr_list     <- vector("list", n_crosses)
-        effD_chr_list     <- vector("list", n_crosses)
-        
-        pb <- txtProgressBar(min = 0, max = n_crosses, style = 3)
-        for (i in 1:n_crosses) {
-          Matepair <- as.character(nCross[i, ])
-          
-          # For NonPhased each parent is a single row
-          parent1_rows_list[[i]] <- which(rownames(Markers) == Matepair[1])
-          parent2_rows_list[[i]] <- which(rownames(Markers) == Matepair[2])
-          
-          # Additive segregating SNPs
-          Total_SNP  <- Markers[Matepair, , drop = FALSE]
-          SNPseg     <- which(!colMeans(Total_SNP) %in% c(1, -1))
-          SNPseg.Chr <- lapply(Map.Pos, intersect, Markers_name[SNPseg])
-          Pos_Seg    <- mapply(Map.Pos, SNPseg.Chr,
-                               FUN = function(.a, .b) which(.a %in% .b),
-                               SIMPLIFY = FALSE)
-          parGen <- lapply(SNPseg.Chr, function(tmp) Markers[Matepair, tmp, drop = FALSE])
-          Hij    <- lapply(parGen, HDiag)
-          SNPseg.MCov <- mapply(Pos_Seg, MCov,
-                                FUN = function(.a, .b) .b[.a, .a],
-                                SIMPLIFY = FALSE)
-          # Additive covariance: MCov %*% HDiag  (matches original crospredPar)
-          VarCov <- mapply(SNPseg.MCov, Hij,
-                           FUN = function(.a, .b) .a %*% .b,
-                           SIMPLIFY = FALSE)
-          
-          # Dominance segregating SNPs
-          Total_SNPD  <- MarkersD[Matepair, , drop = FALSE]
-          SNPsegD     <- which(!colSums(Total_SNPD) == 2)
-          SNPseg.ChrD <- lapply(Map.Pos, intersect, Markers_name[SNPsegD])
-          Pos_SegD    <- mapply(Map.Pos, SNPseg.ChrD,
-                                FUN = function(.a, .b) which(.a %in% .b),
-                                SIMPLIFY = FALSE)
-          SNPseg.MCovD <- mapply(Pos_SegD, MCov,
-                                 FUN = function(.a, .b) .b[.a, .a],
-                                 SIMPLIFY = FALSE)
-          # Dominance covariance: MCov^2 (elementwise), then %*% HDiag.D
-          parGenD <- lapply(SNPseg.ChrD, function(tmp) MarkersD[Matepair, tmp, drop = FALSE])
-          HijD    <- lapply(parGenD, HDiag.D)
-          MCovD   <- Map("*", SNPseg.MCovD, SNPseg.MCovD)
-          VarCovD <- mapply(MCovD, HijD,
-                            FUN = function(.a, .b) .a %*% .b,
-                            SIMPLIFY = FALSE)
-          
-          pos_seg_list[[i]]   <- Pos_Seg
-          mcov_chr_list[[i]]  <- VarCov   # additive: MCov %*% HDiag
-          mcovD_chr_list[[i]] <- VarCovD  # dominance: MCov^2 %*% HDiag.D
-          effA_chr_list[[i]]  <- mapply(Pos_Seg, Map.EffA,
-                                        FUN = function(.a, .b) .b[.a],
-                                        SIMPLIFY = FALSE)
-          effD_chr_list[[i]]  <- mapply(Pos_SegD, Map.EffD,
-                                        FUN = function(.a, .b) .b[.a],
-                                        SIMPLIFY = FALSE)
-          if (display_progress) setTxtProgressBar(pb, i)
-        }
-        close(pb)
-        
-        # Call NonPhased C++ function (fully pre-computed covariance matrices
-        # passed directly from R; no marker access needed inside C++)
-        result <- crossStADNPcpp(
-          markers        = Markers,
-          parent1_rows_list   = parent1_rows_list,
-          parent2_rows_list   = parent2_rows_list,
-          mcov_chr_list  = mcov_chr_list,
-          mcovD_chr_list = mcovD_chr_list,
-          pos_seg_list   = pos_seg_list,
-          effA_chr_list  = effA_chr_list,
-          effD_chr_list  = effD_chr_list,
-          parent1_names  = nCross[, 1],
-          parent2_names  = nCross[, 2],
-          n_threads      = n_threads
-        )
-        
-        data.frame(
-          Parent1 = result$Parent1,
-          Parent2 = result$Parent2,
-          Var_A   = result$Var_A,
-          Var_D   = result$Var_D,
-          stringsAsFactors = FALSE
-        )
-      }
-      
-      cros2cores <- list(`1` = MatePlan[, c(1:2)])
-      tmp_var <- lapply(cros2cores, predVar, n_threads = n_threads)
-      MateVar <- do.call("rbind", tmp_var)
-      
-      # Organizing the outputs
-      MateVar$Cross.ID <- paste0(MateVar[, 1], "_", MateVar[, 2])
-      MatePlan <- merge(MatePlan, MateVar[, -c(1:2)], by = "Cross.ID")
-      
-      # Estimates
-      MatePlan$sdA <- round(sqrt(MatePlan$Var_A), 5)
-      MatePlan$sdD <- round(sqrt(MatePlan$Var_D), 5)
-      MatePlan <- MatePlan[, c(1:5, 7, 6, 8)]
-      selin <- dnorm(qnorm(1 - propSel)) / propSel
-      calcuf <- function(x) {
-        mean <- as.numeric(x[4])
-        std <- selin * sqrt(as.numeric(x[5]) + as.numeric(x[7]))
-        uc <- round(mean + std, 5)
-        return(uc)
-      }
-      MatePlan$Usefulness <- apply(MatePlan, 1, function(x) calcuf(x))
-      
-    }
+  addEff <- as.numeric(as.matrix(addEff)[, 1])
+  domEff <- as.numeric(as.matrix(domEff)[, 1])
+  if (length(addEff) != ncol(Markers) || length(domEff) != ncol(Markers)) {
+    stop("'addEff' and 'domEff' must have one value per marker (column of 'Markers').\n")
   }
   
+  MatePlan <- data.frame(Parent1 = as.character(MatePlan[, 1]),
+                         Parent2 = as.character(MatePlan[, 2]),
+                         stringsAsFactors = FALSE)
+  MatePlan$Cross.ID <- paste0(MatePlan$Parent1, "_", MatePlan$Parent2)
+  
+  # Markers, parents, map and linkage
+  st <- .orthSetup(MatePlan, Markers, Map.In, linkDes, Method, ploidy, ldMat)
+  
+  # Exact mean of the cross (any ploidy)
+  Mean.tgv <- .orthMean(st$Dos, addEff, domEff, st$P1, st$P2, st$m)
+  MatePlan$Mean <- round(as.numeric(Mean.tgv[, 1]), digits = 5)
+  
+  # Orthogonal within-family variances
+  vv <- .orthVar(st$G, st$m, st$phased, st$P1, st$P2, st$prep, addEff, domEff,
+                 rDense = st$rDense, n_threads = n_threads,
+                 display_progress = display_progress)
+  MatePlan$Var_A <- vv$Var_A
+  MatePlan$sdA <- round(sqrt(vv$Var_A), 5)
+  MatePlan$Var_D <- vv$Var_D
+  MatePlan$sdD <- round(sqrt(vv$Var_D), 5)
+  
+  # Usefulness
+  selin <- dnorm(qnorm(1 - propSel)) / propSel
+  MatePlan$Usefulness <- round(MatePlan$Mean + selin * sqrt(MatePlan$Var_A + MatePlan$Var_D), 5)
+  MatePlan <- MatePlan[, c("Cross.ID", "Parent1", "Parent2", "Mean", "Var_A",
+                           "sdA", "Var_D", "sdD", "Usefulness")]
+  
   # Organizing the outputs to return
-  MatePlan <- MatePlan[order(MatePlan$Usefulness, decreasing = TRUE), ]
-  rownames(MatePlan) <- NULL
-  
-  melted_rel <- meltK_cpp(K, namesK = colnames(K))
-  par_K <- data.frame(Cross.ID = paste0(melted_rel$Parent2, "_", melted_rel$Parent1),
-                      K = melted_rel$K)
-  
-  df <- merge(MatePlan, par_K, by = "Cross.ID")
-  crosses2opt <- list(MatePlan)
-  crosses2opt[[2]] <- data.frame(Parent1 = df$Parent1,
-                                 Parent2 = df$Parent2,
-                                 Y = df$Usefulness,
-                                 K = df$K)
-  crosses2opt[[2]] <- crosses2opt[[2]][order(crosses2opt[[2]]$Y, decreasing = TRUE), ]
-  rownames(crosses2opt[[2]]) <- NULL
-  cat(paste0("Usefulness predicted for ", nrow(MatePlan), " crosses. \n"))
-  
-  return(crosses2opt)
+  .usefOutput(MatePlan, K)
 }
