@@ -167,8 +167,8 @@ Page: https://marcopxt.github.io/
 
 For questions about the polyploid module (Module 3, version 1.0.1):  
 
-HernandesPeres  
-Email: hernandes.p.p@hotmail.com  
+Hernandes Peres  
+Email: hp.panichi@ufl.edu  
 GitHub: https://github.com/HernandesPeres  
 
 
@@ -184,8 +184,6 @@ GitHub: https://github.com/HernandesPeres
 - Allier et al. (2019). Usefulness criterion and post-selection parental contributions in multi-parental crosses: Application to polygenic trait introgression. G3: Genes, Genomes, Genetics. https://doi.org/10.1534/g3.119.400129  
 
 - Bonk et al. (2016). Mendelian sampling covariability of marker effects and genetic values. Genetics Selection Evolution. https://gsejournal.biomedcentral.com/articles/10.1186/s12711-016-0214-0  
-
-- Gaynor et al. (2021). AlphaSimR: an R package for breeding program simulations. G3: Genes, Genomes, Genetics. https://doi.org/10.1093/g3journal/jkaa017  
 
 - Lehermeier (2017). Genetic gain increases by applying the usefulness criterion with improved variance prediction in the selection of crosses. Genetics. https://doi.org/10.1534/genetics.117.300403  
 
